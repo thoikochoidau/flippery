@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Closed Galaxy Z Flip 5 half-phone body: pure black fill + crisp white outer border -->
+    <path
+        android:fillColor="#FF000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.0"
+        android:strokeLineJoin="round"
+        android:pathData="M37.5,26 H70.5 A8.5,8.5 0 0,1 79,34.5 V73.5 A8.5,8.5 0 0,1 70.5,82 H37.5 A8.5,8.5 0 0,1 29,73.5 V34.5 A8.5,8.5 0 0,1 37.5,26 Z" />
+
+    <!-- Pure white Z Flip 5 folder-shaped cover screen (Flex Window with bottom-right camera notch) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M38.5,30.5 H69.5 A5,5 0 0,1 74.5,35.5 V60.5 A5,5 0 0,1 69.5,65.5 H60.2 C56.2,65.5 55.2,67.8 53.8,71.8 C52.5,75.4 51.2,77.5 47.4,77.5 H38.5 A5,5 0 0,1 33.5,72.5 V35.5 A5,5 0 0,1 38.5,30.5 Z" />
+
+    <!-- Dual camera lenses in the bottom-right black cutout area (black circles with thin white border) -->
+    <path
+        android:fillColor="#FF000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.4"
+        android:pathData="M61.5,69.5 A2.5,2.5 0 1,0 61.5,74.5 A2.5,2.5 0 1,0 61.5,69.5 Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.4"
+        android:pathData="M70.0,69.5 A2.5,2.5 0 1,0 70.0,74.5 A2.5,2.5 0 1,0 70.0,69.5 Z" />
+</vector>

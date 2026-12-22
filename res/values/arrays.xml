@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="xposed_scope">
+        <item>com.android.systemui</item>
+        <item>com.sec.android.app.launcher</item>
+        <item>android</item>
+        <item>com.android.settings</item>
+        <item>com.samsung.android.smartmirroring</item>
+    </string-array>
+</resources>

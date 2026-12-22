@@ -1,0 +1,6 @@
+id=zflip_dex_enabler
+name=ZFlip 5 One UI 8.5 DeX Enabler
+version=1.0
+versionCode=1
+author=yungbae
+description=Enables native One UI 8.5 Samsung DeX (USB-C, Wireless, and virtual display) via floating_feature & desktop properties

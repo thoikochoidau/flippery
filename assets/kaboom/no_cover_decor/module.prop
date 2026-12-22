@@ -1,0 +1,6 @@
+id=no_cover_decor
+name=Disable Cover ScreenDecorations
+version=1.0
+versionCode=1
+author=yungbae
+description=Disables ScreenDecorOverlayCover black mask on custom wm size

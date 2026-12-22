@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/crypto_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingLeft="9dp"
+    android:paddingRight="8dp"
+    android:paddingTop="6dp"
+    android:paddingBottom="6dp"
+    android:background="@drawable/widget_crypto_bg">
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1.75"
+        android:orientation="vertical"
+        android:gravity="center_vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+            <TextView
+                android:id="@+id/c1_sym"
+                android:layout_width="28dp"
+                android:layout_height="wrap_content"
+                android:text="BTC"
+                android:textColor="#FFFFFF"
+                android:textSize="9.5sp"
+                android:textStyle="bold"
+                android:includeFontPadding="false"
+                android:singleLine="true" />
+            <TextView
+                android:id="@+id/c1_price"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="end"
+                android:text="$87.4K"
+                android:textColor="#F0FFFFFF"
+                android:textSize="9.5sp"
+                android:includeFontPadding="false"
+                android:singleLine="true" />
+            <TextView
+                android:id="@+id/c1_chg"
+                android:layout_width="34dp"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:text="+2.4%"
+                android:textColor="#30D158"
+                android:textSize="8.5sp"
+                android:textStyle="bold"
+                android:includeFontPadding="false"
+                android:singleLine="true" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+            <TextView
+                android:id="@+id/c2_sym"
+                android:layout_width="28dp"
+                android:layout_height="wrap_content"
+                android:text="ETH"
+                android:textColor="#FFFFFF"
+                android:textSize="9.5sp"
+                android:textStyle="bold"
+                android:includeFontPadding="false"
+                android:singleLine="true" />
+            <TextView
+                android:id="@+id/c2_price"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="end"
+                android:text="$3,124"
+                android:textColor="#F0FFFFFF"
+                android:textSize="9.5sp"
+                android:includeFontPadding="false"
+                android:singleLine="true" />
+            <TextView
+                android:id="@+id/c2_chg"
+                android:layout_width="34dp"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:text="-0.8%"
+                android:textColor="#FF453A"
+                android:textSize="8.5sp"
+                android:textStyle="bold"
+                android:includeFontPadding="false"
+                android:singleLine="true" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+            <TextView
+                android:id="@+id/c3_sym"
+                android:layout_width="28dp"
+                android:layout_height="wrap_content"
+                android:text="SOL"
+                android:textColor="#FFFFFF"
+                android:textSize="9.5sp"
+                android:textStyle="bold"
+                android:includeFontPadding="false"
+                android:singleLine="true" />
+            <TextView
+                android:id="@+id/c3_price"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="end"
+                android:text="$189.4"
+                android:textColor="#F0FFFFFF"
+                android:textSize="9.5sp"
+                android:includeFontPadding="false"
+                android:singleLine="true" />
+            <TextView
+                android:id="@+id/c3_chg"
+                android:layout_width="34dp"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:text="+4.1%"
+                android:textColor="#30D158"
+                android:textSize="8.5sp"
+                android:textStyle="bold"
+                android:includeFontPadding="false"
+                android:singleLine="true" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="1dp"
+        android:layout_height="match_parent"
+        android:layout_marginLeft="7dp"
+        android:layout_marginRight="7dp"
+        android:layout_marginTop="4dp"
+        android:layout_marginBottom="4dp"
+        android:background="#28FFFFFF" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="0.95"
+        android:orientation="vertical"
+        android:gravity="center">
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="F&amp;G"
+            android:textColor="#99FFFFFF"
+            android:textSize="7.5sp"
+            android:textStyle="bold"
+            android:includeFontPadding="false"
+            android:singleLine="true" />
+        <TextView
+            android:id="@+id/fg_score"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:text="62"
+            android:textColor="#30D158"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:includeFontPadding="false"
+            android:singleLine="true" />
+        <TextView
+            android:id="@+id/fg_state"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:text="Greed"
+            android:textColor="#30D158"
+            android:textSize="7.5sp"
+            android:textStyle="bold"
+            android:includeFontPadding="false"
+            android:singleLine="true" />
+        <TextView
+            android:id="@+id/fg_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="--:--"
+            android:textColor="#66FFFFFF"
+            android:textSize="6.5sp"
+            android:includeFontPadding="false"
+            android:singleLine="true" />
+    </LinearLayout>
+</LinearLayout>
