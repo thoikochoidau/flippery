@@ -91,6 +91,8 @@ public class CoverSplitHook implements IXposedHookLoadPackage {
         } else if ("com.android.settings".equals(pkg)
                 || "com.samsung.android.smartmirroring".equals(pkg)) {
             CoverDexEnabler.handlePackage(pkg, lpparam.classLoader);
+        } else if ("com.sec.android.app.camera".equals(pkg)) {
+            CoverCameraMirror.installHooks(lpparam.classLoader);
         }
     }
 
@@ -1232,8 +1234,11 @@ public class CoverSplitHook implements IXposedHookLoadPackage {
                                 int state0 = XposedHelpers.getIntField(info0, "state");
                                 int state1 = XposedHelpers.getIntField(info1, "state");
 
-                                // Only override when cover display (Display 1) is ON and inner display (Display 0) is not ON
-                                if (state1 != Display.STATE_ON || state0 == Display.STATE_ON) {
+                                // Inner screen (display 0) is DEAD: ignore its state and override
+                                // whenever the cover (Display 1) is ON. Requiring Display 0 OFF here
+                                // meant a spurious inner-screen wake (e.g. the unlock bouncer) sent
+                                // launches/Recents to the dead display. See memory "zflip-inner-screen-dead".
+                                if (state1 != Display.STATE_ON) {
                                     return;
                                 }
 

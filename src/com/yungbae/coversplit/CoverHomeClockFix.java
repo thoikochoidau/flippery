@@ -933,6 +933,7 @@ public final class CoverHomeClockFix {
     private static void ensureAodPluginHooks(ClassLoader aodCl) {
         if (aodCl == null || !sHookedAodClassLoaders.add(aodCl)) return;
         CoverOledBouncer.installAodHooks(aodCl);
+        if (CoverBouncerUnlock.ENABLED) CoverBouncerUnlock.installAodHooks(aodCl);
         CoverAppFolderWidget.installAodAutoWidgetHooks(aodCl);
         try {
             // 1. Direct hooks on ComplicationWidgetHostViewContainer to eliminate grey blur/dim cards
@@ -1666,13 +1667,56 @@ public final class CoverHomeClockFix {
         }
     }
 
+    // Debounced doze latch so a single clean transition occurs across a wake/sleep (see below).
+    private static volatile boolean sDozeRawLast = false;
+    private static volatile long sDozeRawChangedMs = 0L;
+    private static volatile boolean sDozeStable = false;
+    private static final long DOZE_DEBOUNCE_MS = 110L;
+
     private static boolean isCoverDozing(View v, float innerChildScale) {
         // Zero Binder IPC on hot onPreDraw path: uses DisplayListener + screen BroadcastReceiver cache!
-        if (sAodShowState) return true;
-        if (innerChildScale < 0.96f) return true;
+        //
+        // Authoritative STRONG signals only (AOD flag, display doze/off state, interactivity). The
+        // old `innerChildScale < 0.96` heuristic was removed from the flip logic: during One UI's
+        // wake clock scale-up that value bounces across 0.96 for several frames, which flip-flopped
+        // the doze state and made the clock / time elements flicker and jump right after AOD ends on
+        // a power-button wake. On the Flip 5 cover the strong signals are reliable, and a short
+        // debounce absorbs any out-of-order signal delivery during the transition so the doze state
+        // flips exactly once (one clean tween) instead of thrashing.
+        boolean raw;
+        if (sAodShowState) {
+            raw = true;
+        } else {
+            int st = sCoverDisplayState;
+            raw = st == Display.STATE_DOZE
+                    || st == Display.STATE_DOZE_SUSPEND
+                    || st == Display.STATE_OFF
+                    || !sInteractive;
+        }
+        long now = SystemClock.uptimeMillis();
+        if (raw != sDozeRawLast) {
+            sDozeRawLast = raw;
+            sDozeRawChangedMs = now;
+        }
+        if (raw != sDozeStable && (now - sDozeRawChangedMs) >= DOZE_DEBOUNCE_MS) {
+            sDozeStable = raw;
+        }
+        return sDozeStable;
+    }
+
+    /**
+     * True only when the cover panel is unambiguously awake (display ON + interactive, AOD flag
+     * clear). Unlike !isCoverDozing() this ignores the lagging innerChildScale heuristic, so it is
+     * a reliable "the user has woken the screen" edge even while One UI is still cross-fading the
+     * AOD clock out to the keyguard.
+     */
+    private static boolean isCoverStronglyAwake() {
+        if (sAodShowState) return false;
+        if (!sInteractive) return false;
         int st = sCoverDisplayState;
-        if (st == Display.STATE_DOZE || st == Display.STATE_DOZE_SUSPEND) return true;
-        return !sInteractive;
+        return st != Display.STATE_DOZE
+                && st != Display.STATE_DOZE_SUSPEND
+                && st != Display.STATE_OFF;
     }
 
     private static float getDensity(View v) {
@@ -1760,7 +1804,32 @@ public final class CoverHomeClockFix {
                 }
             }
 
-            boolean dozing = forceAod || isCoverDozing(container, innerChildScale);
+            boolean dozing = isCoverDozing(container, innerChildScale);
+
+            // The AOD clock (forceAod) is force-scaled huge for AOD. When the panel wakes, One UI
+            // cross-fades it out to the keyguard; if we keep scaling it huge during that cross-fade
+            // it drags a giant clock across the appearing lock screen (the hard glitch on AOD exit).
+            // So the instant the cover is awake, bow it out cleanly (fade to 0, drop our scaling) and
+            // hide our AOD badges. isCoverStronglyAwake() is the immediate edge (0 ms, so no lingering
+            // overlap); `!dozing` (debounced) keeps it bowed out through any brief wake-time signal
+            // blip. It re-inflates with a proper doze-in fade only once the panel genuinely dozes.
+            if (forceAod) {
+                if (isCoverStronglyAwake() || !dozing) {
+                    DozeTween cur = sDozeAnim.get(container);
+                    if (cur != null) {
+                        cur.cancel();
+                        sDozeAnim.remove(container);
+                    }
+                    if (container.getAlpha() != 0f) {
+                        container.setAlpha(0f);
+                    }
+                    sLastDozeState.put(container, Boolean.FALSE);
+                    sDimmedByAod.remove(container);
+                    syncAodNotifBarOnDraw(container, false, cfg);
+                    return;
+                }
+                dozing = true;
+            }
             float userScaleMult = (dozing ? cfg.aodScalePct : cfg.homeScalePct) / 100f;
             float offsetX = (dozing ? cfg.aodOffsetXDp : cfg.homeOffsetXDp) * d;
             float offsetY = (dozing ? cfg.aodOffsetYDp : cfg.homeOffsetYDp) * d;
@@ -1923,19 +1992,13 @@ public final class CoverHomeClockFix {
             float fromDy = st != null ? st[3] : 0f;
             float fromAlpha = c.getAlpha();
 
-            // AOD -> Bright silky bloom: even when AOD ran at 100% view alpha (hardware dimmed),
-            // bloom gracefully from softly dimmed opacity + tucked scale up to crisp full brightness!
-            if (!dozing && bloomOnWake && toAlpha > 0.90f) {
-                if (fromAlpha > 0.92f) {
-                    fromAlpha = 0.54f;
-                }
-                if (Math.abs(fromScale - toScale) < 0.02f) {
-                    fromScale = toScale * 0.962f;
-                }
-                c.setAlpha(fromAlpha);
-                c.setScaleX(fromScale);
-                c.setScaleY(fromScale);
-            }
+            // AOD -> Bright wake: start the tween from the view's ACTUAL current scale/alpha so it
+            // converges smoothly from wherever the clock really is. We must NOT inject a fake dimmed
+            // + shrunk start here: on this device One UI finishes its own wake scale-up/brighten
+            // before our doze-out transition fires, so forcing alpha down to ~0.5 and scale below
+            // target made the already-shown locked clock visibly dim, shrink and re-inflate right as
+            // the AOD animation ended (the "hard glitch" on exit). Converging from the real state is
+            // a no-op when Samsung already settled it, and a clean ease otherwise.
 
             c.setPivotX(px);
             c.setPivotY(py);
@@ -4101,8 +4164,31 @@ public final class CoverHomeClockFix {
         }
     }
 
+    /**
+     * True when the cover panel is dozing / non-interactive (AOD). In that state the display
+     * latches only a few frames per second and SystemUI is frozen between content pushes, so a
+     * multi-frame Choreographer animation cannot play smoothly and can get STUCK mid-animation
+     * (e.g. a badge frozen at 0.42 scale / 0.25 alpha) until the next wake. We therefore render
+     * badges straight to their final state on AOD instead of animating them.
+     */
+    private static boolean isAodFrozenContext() {
+        return !sInteractive
+                || sAodShowState
+                || sCoverDisplayState == Display.STATE_DOZE
+                || sCoverDisplayState == Display.STATE_DOZE_SUSPEND
+                || sCoverDisplayState == Display.STATE_OFF;
+    }
+
     private static void playBadgePopInAnim(final View v, final float d) {
         cancelBadgeAnim(v);
+        if (isAodFrozenContext()) {
+            // AOD: snap to final crisp state (no frozen half-scale badges)
+            v.setScaleX(1f);
+            v.setScaleY(1f);
+            v.setTranslationY(0f);
+            v.setAlpha(1f);
+            return;
+        }
         final float startDy = 22f * d;
         v.setScaleX(0.42f);
         v.setScaleY(0.42f);
@@ -4143,6 +4229,12 @@ public final class CoverHomeClockFix {
 
     private static void playBadgeBumpAnim(final View v, final float d) {
         cancelBadgeAnim(v);
+        if (isAodFrozenContext()) {
+            v.setScaleX(1f);
+            v.setScaleY(1f);
+            v.setTranslationY(0f);
+            return;
+        }
         final float liftPx = 7f * d;
         final long durNs = 340_000_000L;
         final long startNs = System.nanoTime();
@@ -4176,6 +4268,12 @@ public final class CoverHomeClockFix {
 
     private static void playBarGentleAppear(final View bar, final float d) {
         cancelBadgeAnim(bar);
+        if (isAodFrozenContext()) {
+            bar.setAlpha(1f);
+            bar.setScaleX(1f);
+            bar.setScaleY(1f);
+            return;
+        }
         bar.setAlpha(0.35f);
         bar.setScaleX(0.92f);
         bar.setScaleY(0.92f);

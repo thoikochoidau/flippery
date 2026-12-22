@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/icon.png" alt="flippery app icon" width="120" height="120" />
+
 # flippery
 
 **All-in-One Pure-OLED Cover OS Xposed/LSPosed Module & 1-Click Root Provisioner**  
@@ -39,7 +41,7 @@
 - **Cover Split-Screen & Multi-Window:** Retargets Samsung's `StageCoordinator` and split-screen divider to Display 1 with live real-time dragging, center snapping, and dismiss gestures.
 - **Primary Display Routing (`D1 = D0`):** Treats Display 1 as the primary display when the inner screen is off, complete with a live kill-switch (`coversplit_d1_as_d0`).
 - **Dynamic Notch-Free Bounds & Full Rotation:** The camera cutout is projected from the **stock panel** onto whatever custom `wm size` resolution and rotation is active, so apps, the cover launcher, the app-grid widget and every panel stay clear of the lenses in all 4 rotations (`0° / 90° / 180° / 270°`) — no resolution reserves a notch where there are no cameras.
-- **Interactive Gestures & 60fps Transitions:** Real-time finger-following swipe-to-home from the bottom bar, swipe-and-hold for Recents, and a dedicated left-side hide-keyboard bar.
+- **Interactive Gestures & 60fps Transitions:** Real-time finger-following swipe-to-home from the bottom bar, swipe-and-hold for Recents, swipe-up-to-unlock (raises the cover PIN pad straight from the lock screen), and a dedicated left-side hide-keyboard bar.
 - **OLED Control Center & Notification Shade:** Full-screen cover Quick Panel unlocking all inner-screen QS tiles; split top-edge swipe (left = Notifications, right = Controls); customizable background/blur/photo, tile grid, app shortcuts, brightness bar, and media player card (Top / Mid / Bottom, height, vertical offset, full album art).
 - **OLED Lockscreen, Clock & Touch Lock:** Monochrome OLED passcode bouncer, customizable cover Home/AOD clock, adaptive floating clock, and dual-volume-hold touch input lock with a lock indicator beside the clock.
 - **Native Cover Apps Grid, Spotlight & Widgets:** Persistent Name/Recent/Fav tabs, Grid/List views, drag-and-drop folder editing, Spotlight search, built-in Samsung DeX enabler, and optional `1x1` / `2x1` Crypto & Fear & Greed widgets.
@@ -53,26 +55,26 @@
 ### Installation Guide
 
 #### Option 1: Quick Start (Recommended – 1-Click Setup with DFRoot & KernelSU)
-1. **Download & Install the APKs:**
-   - Download and install both APKs from [Google Drive – flippery APKs](https://drive.google.com/drive/folders/1SF9oj8h8Q4eP_1CyRUL-0YGdGTxk9Ier?usp=sharing).
-   - Download **DFRoot** from [GitHub – diabl0w/DFRoot](https://github.com/diabl0w/DFRoot).
-2. **Root & Configure Auto-Root:** Root your device using **DFRoot**, link it to **KernelSU**, and configure automatic re-rooting on every boot.
+1. **Download & Install the APK:**
+   - Grab the latest `flippery` APK from the [**Releases**](https://github.com/thoikochoidau/flippery/releases/latest) page and install it.
+2. **Root & Configure Auto-Root:** This build targets a **KernelSU**-rooted Galaxy Z Flip 5, using **DFRoot** to gain root on the stock `SM-F731B` kernel; link DFRoot into KernelSU and enable automatic re-rooting on every boot. *(Install these from their own official upstream sources — no download links are bundled here.)*
 3. **Grant Root Access:** Open **KernelSU** and grant Superuser (root) permission to **flippery**.
 4. **Activate:** Open **flippery**, review the live status indicators, tap the main action button (`let's fucking go`), reboot once when prompted, and enjoy.
 
 #### Option 2: Manual LSPosed / Vector Setup
 1. Install the `flippery` APK (`CoverSplit.apk`).
-2. Open **LSPosed / Vector**, enable **flippery**, and select the required scope:
-   - **Required:** `com.android.systemui`, `android` (System Framework)
+2. Open **LSPosed / Vector**, enable **flippery**, and confirm the scope:
+   - **Required:** `com.android.systemui`, `android` (System Framework), `com.sec.android.app.launcher` (cover Home bar, swipe-to-Home / Recents & unlock gestures)
    - **Optional (DeX features):** `com.android.settings`, `com.samsung.android.smartmirroring`
+   - **Optional (cover selfie preview mirror):** `com.sec.android.app.camera`
    - > [!NOTE]
-     > Leave `com.sec.android.app.launcher` unchecked unless specifically testing inner-launcher hooks.
-3. Reboot once to activate `android` (`system_server`) hooks. Subsequent UI-only updates only require a SystemUI restart.
+     > The module already declares this scope, so LSPosed / Vector normally pre-selects these apps — just confirm them. The cover launcher (`com.sec.android.app.launcher`) is now **required**: the cover Home bar, swipe-to-Home, swipe-and-hold Recents and the unlock swipe all depend on its hooks.
+3. Reboot once to activate the `android` (`system_server`) and launcher hooks. Subsequent SystemUI-only updates require just a SystemUI restart.
 
 ### Everyday Controls & Customization
 - **Control Center & Notifications:** Pull down from the top-right for Controls, or top-left for Notifications. Tap the header **Edit** (pencil) button to customize background, tiles, app shortcuts, brightness, and media player position/height/offset.
 - **Apps Grid Widget:** Add the **flippery Apps** widget to the cover screen; tap **Edit** to toggle `TAP / DRAG / GROUP` modes or configure layout, borders, and folders.
-- **Navigation:** Swipe up from the bottom home bar for finger-following Home; swipe up and hold for Recents; tap the left-side bar to dismiss the keyboard.
+- **Navigation:** Swipe up from the bottom home bar for finger-following Home; swipe up and hold for Recents; tap the left-side bar to dismiss the keyboard. From the lock screen, swipe up from the bottom bar to raise the cover PIN pad.
 - **Touch Lock:** Hold **Volume Up + Volume Down** together to lock/unlock touch input (indicated by the lock icon beside the floating clock).
 
 ### Revert & Recovery
@@ -144,7 +146,7 @@ If a firmware update breaks a hook or you want to restore stock behavior:
 - **Chia đôi màn hình & Đa cửa sổ:** Hỗ trợ kéo thả thanh chia màn hình theo thời gian thực, tự động căn giữa và vuốt để đóng ngay trên màn hình phụ.
 - **Định tuyến màn hình chính (`D1 = D0`):** Tự động coi màn hình ngoài là màn hình chính khi tắt màn hình trong, đi kèm công tắc bật/tắt nhanh.
 - **Khung hiển thị tự động né khuyết camera (Notch-free) & Xoay 4 chiều:** Khuyết camera được chiếu từ **màn hình gốc** lên mọi độ phân giải tùy chỉnh (`wm size`) và mọi góc xoay (`0° / 90° / 180° / 270°`), giữ ứng dụng, launcher, lưới ứng dụng và các bảng điều khiển luôn nằm ngoài vùng camera.
-- **Cử chỉ điều hướng & chuyển cảnh 60fps:** Vuốt từ cạnh dưới bám theo ngón tay để về Home, vuốt và giữ để mở Đa nhiệm (Recents), kèm nút ẩn bàn phím nhanh ở cạnh trái.
+- **Cử chỉ điều hướng & chuyển cảnh 60fps:** Vuốt từ cạnh dưới bám theo ngón tay để về Home, vuốt và giữ để mở Đa nhiệm (Recents), vuốt lên để mở khóa (hiện bàn phím nhập mã PIN ngay từ màn hình khóa), kèm nút ẩn bàn phím nhanh ở cạnh trái.
 - **Trung tâm điều khiển & Bảng thông báo thuần OLED:** Mở khóa toàn bộ ô cài đặt nhanh (QS tiles) của màn hình trong; vuốt cạnh trên bên trái để xem Thông báo, bên phải để mở Bảng điều khiển; tùy chỉnh hình nền/độ mờ, phím tắt ứng dụng, thanh độ sáng và thẻ trình phát nhạc (Trên / Giữa / Dưới, chiều cao, ảnh bìa đầy đủ).
 - **Màn hình khóa, Đồng hồ & Khóa cảm ứng:** Màn hình nhập mật khẩu OLED đơn sắc, tùy chỉnh đồng hồ Home/AOD, đồng hồ nổi thích ứng và khóa cảm ứng bằng phím cứng.
 - **Lưới ứng dụng, Spotlight & Widget tích hợp:** Phân loại theo Tên / Gần đây / Yêu thích, chế độ Lưới/Danh sách, tạo thư mục kéo-thả, tìm kiếm Spotlight, bật Samsung DeX tích hợp sẵn và tùy chọn widget Crypto / Fear & Greed (`1x1`, `2x1`).
@@ -158,26 +160,26 @@ If a firmware update breaks a hook or you want to restore stock behavior:
 ### Hướng dẫn cài đặt
 
 #### Cách 1: Cài đặt nhanh (Khuyên dùng – Thiết lập 1 chạm với DFRoot & KernelSU)
-1. **Tải và cài đặt các tệp cần thiết:**
-   - Tải và cài đặt 2 tệp APK tại [Google Drive – flippery APKs](https://drive.google.com/drive/folders/1SF9oj8h8Q4eP_1CyRUL-0YGdGTxk9Ier?usp=sharing).
-   - Tải **DFRoot** tại [GitHub – diabl0w/DFRoot](https://github.com/diabl0w/DFRoot).
-2. **Thiết lập Root:** Root thiết bị bằng **DFRoot**, liên kết vào **KernelSU**, và cấu hình chế độ **tự động root lại mỗi lần khởi động (boot)**.
+1. **Tải và cài đặt ứng dụng:**
+   - Tải tệp APK `flippery` mới nhất tại trang [**Releases**](https://github.com/thoikochoidau/flippery/releases/latest) và cài đặt.
+2. **Thiết lập Root:** Bản dựng này dành cho Galaxy Z Flip 5 đã root bằng **KernelSU**, dùng **DFRoot** để root nhân (kernel) gốc `SM-F731B`; liên kết DFRoot vào KernelSU và bật chế độ **tự động root lại mỗi lần khởi động (boot)**. *(Hãy tự cài các công cụ này từ nguồn chính thức của chúng — không có liên kết tải nào được kèm ở đây.)*
 3. **Cấp quyền Root:** Mở **KernelSU** và cấp quyền root (Superuser) cho ứng dụng **flippery**.
 4. **Kích hoạt:** Mở ứng dụng **flippery**, kiểm tra các chỉ báo trạng thái, bấm vào nút thao tác duy nhất hiển thị trên màn hình (`let's fucking go`), khởi động lại máy khi được yêu cầu và trải nghiệm.
 
 #### Cách 2: Cài đặt thủ công qua LSPosed / Vector
 1. Cài đặt tệp APK của `flippery` (`CoverSplit.apk`).
-2. Mở **LSPosed / Vector**, bật module **flippery** và chọn đúng phạm vi (Scope):
-   - **Bắt buộc:** `com.android.systemui`, `android` (System Framework)
-   - **Tùy chọn (cho tính năng DeX):** `com.android.settings`, `com.samsung.android.smartmirroring`
+2. Mở **LSPosed / Vector**, bật module **flippery** và xác nhận phạm vi (Scope):
+   - **Bắt buộc:** `com.android.systemui`, `android` (System Framework), `com.sec.android.app.launcher` (thanh Home màn ngoài, cử chỉ vuốt về Home / Đa nhiệm & mở khóa)
+   - **Tùy chọn (tính năng DeX):** `com.android.settings`, `com.samsung.android.smartmirroring`
+   - **Tùy chọn (lật gương khung ngắm camera selfie màn ngoài):** `com.sec.android.app.camera`
    - > [!NOTE]
-     > Bỏ chọn `com.sec.android.app.launcher` trừ khi bạn chủ đích thử nghiệm hook cho launcher màn hình trong.
-3. Khởi động lại thiết bị 1 lần để áp dụng các hook vào `android` (`system_server`). Những lần cập nhật giao diện sau đó chỉ cần khởi động lại SystemUI.
+     > Module đã khai báo sẵn phạm vi này nên LSPosed / Vector thường tự chọn giúp bạn — chỉ cần xác nhận. Launcher màn ngoài (`com.sec.android.app.launcher`) nay **bắt buộc**: thanh Home, vuốt về Home, vuốt-giữ Đa nhiệm và vuốt mở khóa đều phụ thuộc vào hook của nó.
+3. Khởi động lại thiết bị 1 lần để áp dụng hook vào `android` (`system_server`) và launcher. Những lần cập nhật giao diện sau đó chỉ cần khởi động lại SystemUI.
 
 ### Hướng dẫn sử dụng & Tùy chỉnh
 - **Trung tâm điều khiển & Thông báo:** Vuốt từ cạnh trên bên phải xuống để mở Bảng điều khiển; vuốt từ cạnh trên bên trái xuống để xem Thông báo. Nhấn biểu tượng cây bút (**Edit**) ở thanh tiêu đề để tùy chỉnh nền, ô cài đặt, phím tắt ứng dụng, độ sáng và vị trí/kích thước trình phát nhạc.
 - **Widget Lưới ứng dụng:** Thêm widget **flippery Apps** ra màn hình phụ; nhấn **Edit** để chuyển đổi chế độ `TAP / DRAG / GROUP` hoặc tùy chỉnh bố cục, viền và thư mục.
-- **Điều hướng:** Vuốt lên từ thanh cạnh dưới để về màn hình chính; vuốt lên và giữ để mở ứng dụng gần đây; chạm thanh cạnh trái để ẩn bàn phím.
+- **Điều hướng:** Vuốt lên từ thanh cạnh dưới để về màn hình chính; vuốt lên và giữ để mở ứng dụng gần đây; chạm thanh cạnh trái để ẩn bàn phím. Tại màn hình khóa, vuốt lên từ thanh cạnh dưới để hiện bàn phím nhập mã PIN.
 - **Khóa cảm ứng (Touch Lock):** Nhấn giữ đồng thời **Tăng âm lượng + Giảm âm lượng** để khóa/mở khóa cảm ứng (biểu tượng ổ khóa sẽ hiện cạnh đồng hồ nổi).
 
 ### Gỡ cài đặt & Khôi phục sự cố

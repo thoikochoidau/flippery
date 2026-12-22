@@ -347,7 +347,7 @@ public final class CoverSpotlight {
             XposedBridge.log(TAG + "Failed hooking SubscreenSubRoomNotification: " + t);
         }
 
-        XposedBridge.log(TAG + "Installed Cover Spotlight hooks");
+        XposedBridge.log(TAG + "Installed Cover Spotlight hooks (homeTop-hardened, cam-mirror-diag)");
     }
 
     public static synchronized void ensureStarted(Context baseCtx) {
@@ -494,6 +494,10 @@ public final class CoverSpotlight {
                 float x = ev.getX();
                 float y = ev.getY();
                 if (!canStartSpotlightGesture(x, y)) return;
+                // Pre-warm an authoritative task-stack query now so a fresh top-type is ready by
+                // the time this gesture commits to opening (re-checked at STATE_DRAGGING below).
+                // The DOWN gate only saw the cached top-type.
+                CoverTaskState.refresh();
 
                 mGestureState = STATE_PENDING;
                 mActivePointerId = ev.getPointerId(0);
@@ -535,6 +539,14 @@ public final class CoverSpotlight {
                         return;
                     }
                     if (dy > mTouchSlop && dy > Math.abs(dx) * 1.4f) {
+                        // Authoritative re-check before committing: the DOWN gate read the cached
+                        // top-type, but the refresh() fired on DOWN has resolved by now. This closes
+                        // the rare race where an app (e.g. Messenger) had just come to the front
+                        // while the cache still showed Home, which let the Spotlight open over it.
+                        if (!isCoverHomeTop()) {
+                            resetGesture();
+                            return;
+                        }
                         mGestureState = STATE_DRAGGING;
                         mDragging = true;
                         CoverGestureRouter.pilfer();
@@ -612,7 +624,10 @@ public final class CoverSpotlight {
         } catch (Throwable ignored) {
         }
 
-        if (!isCoverHomeTop()) return false;
+        if (!isCoverHomeTop()) {
+            XposedBridge.log(TAG + "down-swipe ignored: cover home not frontmost (" + CoverTaskState.debugState() + ")");
+            return false;
+        }
 
         // Allow on main clock/widget screen (page 0), and on other Cover Home widget pages
         // only if touch isn't inside a vertically scrollable widget.

@@ -84,11 +84,12 @@ public final class CoverPrimaryDisplay {
         try {
             DisplayManager dm = (DisplayManager) ctx.getSystemService(Context.DISPLAY_SERVICE);
             if (dm == null) return false;
-            Display d0 = dm.getDisplay(Display.DEFAULT_DISPLAY);
             Display d1 = dm.getDisplay(COVER_DISPLAY_ID);
             if (d1 == null) return false;
-            return d1.getState() == Display.STATE_ON
-                    && (d0 == null || d0.getState() != Display.STATE_ON);
+            // Inner screen (display 0) is DEAD: ignore its state, gate only on the cover being ON.
+            // A spurious display-0 wake (e.g. the unlock bouncer) must NOT disable the
+            // cover-as-primary redirects. See memory "zflip-inner-screen-dead".
+            return d1.getState() == Display.STATE_ON;
         } catch (Throwable ignored) {
             return false;
         }
@@ -98,15 +99,14 @@ public final class CoverPrimaryDisplay {
         if (rwc == null) return false;
         if (ctx != null && !isEnabled(ctx)) return false;
         try {
-            Object dc0 = XposedHelpers.getObjectField(rwc, "mDefaultDisplay");
             Object dc1 = XposedHelpers.callMethod(rwc, "getDisplayContent", COVER_DISPLAY_ID);
-            if (dc0 == null || dc1 == null) return false;
-            Object info0 = XposedHelpers.getObjectField(dc0, "mDisplayInfo");
+            if (dc1 == null) return false;
             Object info1 = XposedHelpers.getObjectField(dc1, "mDisplayInfo");
-            if (info0 == null || info1 == null) return false;
-            int state0 = XposedHelpers.getIntField(info0, "state");
+            if (info1 == null) return false;
             int state1 = XposedHelpers.getIntField(info1, "state");
-            return state1 == Display.STATE_ON && state0 != Display.STATE_ON;
+            // Inner screen (display 0) is DEAD: ignore its state, gate only on the cover being ON.
+            // See memory "zflip-inner-screen-dead".
+            return state1 == Display.STATE_ON;
         } catch (Throwable ignored) {
             return false;
         }

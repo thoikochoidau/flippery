@@ -6,5 +6,6 @@
         <item>android</item>
         <item>com.android.settings</item>
         <item>com.samsung.android.smartmirroring</item>
+        <item>com.sec.android.app.camera</item>
     </string-array>
 </resources>

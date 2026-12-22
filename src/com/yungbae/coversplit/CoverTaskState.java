@@ -71,11 +71,22 @@ final class CoverTaskState {
     }
 
     static boolean isHomeTop() {
-        return sHomeResumed || sTopType == TYPE_HOME;
+        // The task stack is authoritative: once a top type has resolved, trust it. Fall back to the
+        // in-process SubHomeActivity lifecycle flag ONLY before any query has resolved (sTopType == 0),
+        // so a latched sHomeResumed (e.g. a build whose SubHomeActivity never dispatches onPause) can
+        // never report "home on top" while an app is actually frontmost on the cover.
+        int t = sTopType;
+        if (t != 0) return t == TYPE_HOME;
+        return sHomeResumed;
     }
 
     static boolean isRecentsTop() {
         return !sHomeResumed && sTopType == TYPE_RECENTS;
+    }
+
+    /** Compact state string for diagnostics. */
+    static String debugState() {
+        return "topType=" + sTopType + ",homeResumed=" + sHomeResumed;
     }
 
     static void background(Runnable r) {
@@ -116,6 +127,9 @@ final class CoverTaskState {
     }
 
     private static void publish(int type) {
+        // Any concrete non-home top clears the latched home-resumed fast-path flag, so the lifecycle
+        // signal can never override the authoritative task stack once an app/recents is frontmost.
+        if (type != 0 && type != TYPE_HOME) sHomeResumed = false;
         if (sTopType == type) return;
         sTopType = type;
         sMain.post(new Runnable() {
@@ -143,13 +157,31 @@ final class CoverTaskState {
             if (tasks == null) return 0;
             for (Object o : tasks) {
                 if (!(o instanceof ActivityManager.RunningTaskInfo)) continue;
-                if (XposedHelpers.getIntField(o, "displayId") != CoverGeometry.DISPLAY_ID) continue;
-                if (!XposedHelpers.getBooleanField(o, "isVisible")) continue;
+                int displayId;
+                try {
+                    displayId = XposedHelpers.getIntField(o, "displayId");
+                } catch (Throwable t) {
+                    continue;
+                }
+                if (displayId != CoverGeometry.DISPLAY_ID) continue;
+                // isVisible may be absent on some builds; a missing field must not abort the whole
+                // query (which would freeze sTopType). Default to visible for the top cover task.
+                boolean visible = true;
+                try {
+                    visible = XposedHelpers.getBooleanField(o, "isVisible");
+                } catch (Throwable ignore) {
+                    visible = true;
+                }
+                if (!visible) continue;
                 ComponentName top = ((ActivityManager.RunningTaskInfo) o).topActivity;
                 String cls = top != null ? top.getClassName() : "";
                 if (cls.contains("SubHomeActivity") || cls.contains("SubLauncher")) return TYPE_HOME;
                 if (cls.contains("RecentsActivity")) return TYPE_RECENTS;
-                return (Integer) XposedHelpers.callMethod(o, "getActivityType");
+                try {
+                    return (Integer) XposedHelpers.callMethod(o, "getActivityType");
+                } catch (Throwable t) {
+                    return TYPE_STANDARD;
+                }
             }
         } catch (Throwable ignored) {
         }

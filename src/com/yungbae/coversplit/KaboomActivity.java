@@ -1790,6 +1790,15 @@ public class KaboomActivity extends Activity {
                             String newEnabled = upsertDashWidgetList(db, "enable_widgets_list", TARGET, true, false);
                             appendLog("UPDATED enable_widgets_list -> " + newEnabled);
 
+                            // CRITICAL: strip any existing (stale/orphaned) appWidgetId entry for our
+                            // provider from enable_widgets_id_list. If an AppWidgetService prune has
+                            // invalidated the bound id, the Cover launcher keeps pointing at the dead id
+                            // and never shows the Apps Grid page — adding to enable_widgets_list alone is
+                            // NOT enough. Clearing our stale id forces the launcher to bind a FRESH valid
+                            // id on its next load, which is what actually restores the widget.
+                            String cleanedIds = removeProviderFromDashIdList(db, "enable_widgets_id_list", TARGET);
+                            appendLog("CLEARED stale id, enable_widgets_id_list -> " + cleanedIds);
+
                             Cursor ck2 = db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null);
                             if (ck2 != null) ck2.close();
                         } finally {
@@ -1907,6 +1916,46 @@ public class KaboomActivity extends Activity {
             db.execSQL("INSERT INTO table_sub_launcher_settings (SETTING_KEY, SETTING_VALUE) VALUES (?, ?)",
                     new Object[]{ settingKey, nextVal });
         }
+        return nextVal;
+    }
+
+    /**
+     * Removes every entry for {@code providerTarget} from a Cover-launcher "dash id-list"
+     * (a "-"-separated list whose entries are "pkg/cls" or "pkg/cls;appWidgetId"), leaving all
+     * other providers untouched. This is what clears a stale/orphaned appWidgetId left behind by
+     * an AppWidgetService prune: once our provider has no id in enable_widgets_id_list but IS in
+     * enable_widgets_list, the Cover launcher binds a fresh valid id on its next load and the Apps
+     * Grid page reappears. Verified on-device: dead id 1367 -> launcher re-bound fresh id after clear.
+     */
+    private static String removeProviderFromDashIdList(SQLiteDatabase db, String settingKey, String providerTarget) {
+        boolean exists = false;
+        String current = "";
+        Cursor c = db.rawQuery(
+                "SELECT SETTING_VALUE FROM table_sub_launcher_settings WHERE SETTING_KEY = ?",
+                new String[]{ settingKey });
+        if (c != null) {
+            if (c.moveToFirst()) {
+                exists = true;
+                String v = c.getString(0);
+                if (v != null) current = v.trim();
+            }
+            c.close();
+        }
+        if (!exists || TextUtils.isEmpty(current)) return current;
+
+        StringBuilder joined = new StringBuilder();
+        for (String part : current.split("-")) {
+            String p = part.trim();
+            if (p.isEmpty()) continue;
+            int semi = p.indexOf(';');
+            String providerOnly = semi >= 0 ? p.substring(0, semi) : p;
+            if (providerOnly.equals(providerTarget)) continue; // drop stale id for our provider
+            if (joined.length() > 0) joined.append('-');
+            joined.append(p);
+        }
+        String nextVal = joined.toString();
+        db.execSQL("UPDATE table_sub_launcher_settings SET SETTING_VALUE = ? WHERE SETTING_KEY = ?",
+                new Object[]{ nextVal, settingKey });
         return nextVal;
     }
 

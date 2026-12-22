@@ -100,6 +100,7 @@ public final class CoverHomeNavigator {
     private boolean mRecentsTriggered;
     private boolean mUsingLiveEngine;
     private boolean mClosingNotifShade;
+    private boolean mLockedUnlockPending;
     private VelocityTracker mVt;
 
     // Quick-switch recent app carousel session (matches Android Launcher quick-switch)
@@ -176,9 +177,9 @@ public final class CoverHomeNavigator {
         if (inst == null || inst.mDm == null) return false;
         try {
             Display d1 = inst.mDm.getDisplay(COVER_DISPLAY_ID);
-            if (d1 == null || d1.getState() != Display.STATE_ON) return false;
-            Display d0 = inst.mDm.getDisplay(Display.DEFAULT_DISPLAY);
-            return d0 == null || d0.getState() != Display.STATE_ON;
+            // Inner screen (display 0) is DEAD: ignore its state, gate only on the cover being ON.
+            // See memory "zflip-inner-screen-dead".
+            return d1 != null && d1.getState() == Display.STATE_ON;
         } catch (Throwable ignored) {
             return false;
         }
@@ -305,6 +306,25 @@ public final class CoverHomeNavigator {
         return isCoverDisplayOnAndUnlocked();
     }
 
+    /** True when the cover is locked (secure keyguard up) but its display is ON — the only state in
+     *  which we honor a bottom-edge swipe-up as a request to raise the unlock bouncer. */
+    private boolean isCoverLockedScreenOn() {
+        try {
+            if (mKm == null || !mKm.isKeyguardLocked()) return false;
+        } catch (Throwable ignored) {
+            return false;
+        }
+        if (mDm != null) {
+            try {
+                Display d = mDm.getDisplay(COVER_DISPLAY_ID);
+                if (d == null || d.getState() != Display.STATE_ON) return false;
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /**
      * Full-width stepped contour hit-test for Galaxy Z Flip Cover Screen bottom edge:
      *  - Unobstructed bottom ear (left side in rot 0): covers the entire ear + generous buffer above it.
@@ -397,6 +417,7 @@ public final class CoverHomeNavigator {
             mTouchSeq++;
             // Cheapest test first: most touches are nowhere near the edge and cost nothing more.
             if (!isInBottomGestureZone(event.getX(0), event.getY(0))) return false;
+            mLockedUnlockPending = false;
             boolean notifOpen = CoverNotificationShade.isOpen();
             if (notifOpen) {
                 // Allow closing Notification Shade from the bottom edge even on lockscreen
@@ -408,7 +429,15 @@ public final class CoverHomeNavigator {
                     }
                 }
             } else {
-                if (!isCoverDisplayInteractive()) return false;
+                if (!isCoverDisplayInteractive()) {
+                    // Swipe-up-to-unlock is DISABLED (CoverBouncerUnlock.ENABLED=false): its
+                    // requestBouncerWithIntent call left the cover in a state where the native
+                    // overview (swipe-up-and-hold Recents) would not resume afterward. With it off,
+                    // the bottom-edge gesture bar behaves exactly as before the feature. On a locked
+                    // cover we simply ignore the gesture, as the pre-feature build did.
+                    if (!CoverBouncerUnlock.ENABLED || !isCoverLockedScreenOn()) return false;
+                    mLockedUnlockPending = true;
+                }
             }
             if (CoverSpotlight.isOpen()) return false;
 
@@ -433,6 +462,11 @@ public final class CoverHomeNavigator {
 
         if (mGestureState == STATE_IDLE) {
             return false;
+        }
+
+        // Locked-screen unlock swipe runs its own minimal path and never touches the nav logic below.
+        if (mLockedUnlockPending) {
+            return handleLockedUnlockMotion(event, action);
         }
 
         // Multi-touch cancels single-finger nav gesture cleanly
@@ -660,10 +694,68 @@ public final class CoverHomeNavigator {
         mInHoldZone = false;
         mRecentsTriggered = false;
         mClosingNotifShade = false;
+        mLockedUnlockPending = false;
         if (mUsingLiveEngine) {
             CoverGestureEngine.cancelToApp();
             mUsingLiveEngine = false;
         }
+    }
+
+    /**
+     * Minimal locked-screen gesture: a clear bottom-edge swipe-up raises the cover unlock bouncer.
+     * Runs only while {@link #mLockedUnlockPending} is set (cover locked + display on, no notif shade).
+     * It never bypasses authentication — it asks the system to start the (locked) cover Home, which
+     * makes the keyguard present its PIN/pattern bouncer; Home resumes after the user authenticates.
+     */
+    private boolean handleLockedUnlockMotion(MotionEvent event, int action) {
+        if (action == MotionEvent.ACTION_POINTER_DOWN) {
+            cancelActiveGesture();
+            return false;
+        }
+        int idx = event.findPointerIndex(mActivePointerId);
+        if (idx < 0) idx = 0;
+        if (action == MotionEvent.ACTION_MOVE) {
+            if (mGestureState == STATE_PENDING) {
+                float dy = event.getY(idx) - mDownY;
+                float dx = event.getX(idx) - mDownX;
+                if (Math.abs(dx) > dp(26) && Math.abs(dx) > Math.abs(dy)) {
+                    // Clearly horizontal — not an unlock swipe; release it to the system.
+                    cancelActiveGesture();
+                    return false;
+                }
+                if (dy < -dp(24) && Math.abs(dy) > Math.abs(dx) * 1.3f) {
+                    mGestureState = STATE_SWIPE_UP;
+                    pilferPointersSafe();
+                    performTick();
+                    triggerUnlock();
+                    return true;
+                }
+            }
+            return mGestureState == STATE_SWIPE_UP;
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            boolean consumed = mGestureState == STATE_SWIPE_UP;
+            cancelActiveGesture();
+            return consumed;
+        }
+        return false;
+    }
+
+    /**
+     * Raise the cover unlock bouncer. Primary path asks Samsung's own cover bouncer controller
+     * (SubLauncherBouncer on Display 1) to present the PIN/pattern pad and open cover Home after
+     * authentication; the keyguard enforces auth. Until that controller is captured we fall back
+     * to launching cover Home, which at least works when the cover is already unlockable.
+     */
+    private void triggerUnlock() {
+        XposedBridge.log(TAG + "Gesture -> Unlock bouncer (Display 1)");
+        if (CoverBouncerUnlock.requestCoverHomeUnlock(mCoverCtx)) return;
+        // Controller not captured yet (the cover PIN pad has not been shown since boot). Do NOT
+        // launchCoverHomeIntent() here: that raises the generic Display-0 keyguard bouncer, which is
+        // dark while folded AND latches isKeyguardShowing=true, which then blocks native recents /
+        // home on the cover. A no-op is correct - the controller is captured on the first normal
+        // cover unlock and every swipe after that works.
+        XposedBridge.log(TAG + "cover bouncer controller not ready yet - no-op (avoid Display-0 bouncer)");
     }
 
     private int dp(float v) {
@@ -726,6 +818,7 @@ public final class CoverHomeNavigator {
         //    reloads live recent tasks/thumbnails and opens native One UI Recents on Display 1.
         //    Calling ILauncherProxy directly avoids any Display 0 keyguard bounce while unlocked.
         if (triggerNativeOverviewToggleViaProxy()) {
+            moveRecentsToCover();
             return;
         }
 
@@ -734,6 +827,7 @@ public final class CoverHomeNavigator {
         if (recents != null) {
             try {
                 XposedHelpers.callMethod(recents, "toggleRecentApps");
+                moveRecentsToCover();
                 return;
             } catch (Throwable t) {
                 XposedBridge.log(TAG + "Recents.toggleRecentApps() failed: " + t);
@@ -751,6 +845,53 @@ public final class CoverHomeNavigator {
             mCoverCtx.startActivity(recentsIntent, opts.toBundle());
         } catch (Throwable t) {
             XposedBridge.log(TAG + "Fallback RecentsActivity start failed: " + t);
+        }
+    }
+
+    /**
+     * Native One UI overview/Recents launches RecentsActivity via a dedicated recents transition
+     * that bypasses LaunchParamsUtil.getPreferredLaunchTaskDisplayArea, so the task gets created on
+     * the main display (display 0 - DEAD on this device) and, being single-instance, is reused
+     * there forever: invisible. Reparent the recents root task to the cover (display 1) right after
+     * the toggle. Idempotent and retried a few times because the overview launch is async/animated;
+     * once moved, the single-instance task stays on display 1 for subsequent toggles. See memory
+     * "zflip-inner-screen-dead".
+     */
+    private void moveRecentsToCover() {
+        final long[] delays = {120L, 350L, 700L};
+        for (long delay : delays) {
+            mHandler.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Object atmSvc = XposedHelpers.callStaticMethod(
+                                Class.forName("android.app.ActivityTaskManager"), "getService");
+                        if (atmSvc == null) return;
+                        java.util.List<?> infos =
+                                (java.util.List<?>) XposedHelpers.callMethod(atmSvc, "getAllRootTaskInfos");
+                        if (infos == null) return;
+                        for (Object info : infos) {
+                            if (info == null) continue;
+                            android.content.ComponentName top =
+                                    (android.content.ComponentName) XposedHelpers.getObjectField(info, "topActivity");
+                            if (top == null
+                                    || !"com.android.quickstep.RecentsActivity".equals(top.getClassName())) {
+                                continue;
+                            }
+                            int displayId = XposedHelpers.getIntField(info, "displayId");
+                            int taskId = XposedHelpers.getIntField(info, "taskId");
+                            if (displayId != COVER_DISPLAY_ID) {
+                                XposedHelpers.callMethod(atmSvc, "moveRootTaskToDisplay",
+                                        taskId, COVER_DISPLAY_ID);
+                                XposedBridge.log(TAG + "Moved RecentsActivity task " + taskId
+                                        + " from display " + displayId + " -> " + COVER_DISPLAY_ID);
+                            }
+                        }
+                    } catch (Throwable t) {
+                        XposedBridge.log(TAG + "moveRecentsToCover failed: " + t);
+                    }
+                }
+            }, delay);
         }
     }
 

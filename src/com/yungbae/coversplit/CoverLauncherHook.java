@@ -34,7 +34,7 @@ public final class CoverLauncherHook {
     }
 
     public static void installHooks(final ClassLoader cl) {
-        XposedBridge.log(TAG + "Loaded into com.sec.android.app.launcher (flippery v10.7 — stock D1 gestures disabled)");
+        XposedBridge.log(TAG + "Loaded into com.sec.android.app.launcher (flippery v12.0 — stock D1 gestures disabled)");
 
         // 1. Report Display 1 as focused display when Cover-only is active
         //    so native One UI Recents still targets Display 1 cleanly.
@@ -114,9 +114,12 @@ public final class CoverLauncherHook {
             DisplayManager dm = (DisplayManager) ctx.getSystemService(Context.DISPLAY_SERVICE);
             if (dm == null) return false;
             Display d1 = dm.getDisplay(COVER_DISPLAY_ID);
-            if (d1 == null || d1.getState() != Display.STATE_ON) return false;
-            Display d0 = dm.getDisplay(Display.DEFAULT_DISPLAY);
-            return d0 == null || d0.getState() != Display.STATE_ON;
+            // The inner screen (display 0) is DEAD on this device, so its state is IGNORED: gate
+            // only on the cover (display 1) being ON. This previously also required display 0 to be
+            // OFF, so anything that spuriously woke the dead inner screen (notably the cover unlock
+            // bouncer) flipped this false and made getFocusedDisplayId report display 0 - which sent
+            // native Recents to the dead display. See memory "zflip-inner-screen-dead".
+            return d1 != null && d1.getState() == Display.STATE_ON;
         } catch (Throwable ignored) {
             return false;
         }

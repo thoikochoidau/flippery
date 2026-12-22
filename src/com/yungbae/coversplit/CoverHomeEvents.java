@@ -130,7 +130,9 @@ final class CoverHomeEvents {
 
     private static void dispatch(String m, Activity a) {
         if ("onResume".equals(m)) CoverTaskState.setHomeResumed(true);
-        else if ("onPause".equals(m) || "onDestroy".equals(m)) CoverTaskState.setHomeResumed(false);
+        // onStop included: some SystemUI builds' SubHomeActivity overrides onResume but not onPause,
+        // so hookAllMethods silently binds zero pause hooks and the resumed flag would latch forever.
+        else if ("onPause".equals(m) || "onStop".equals(m) || "onDestroy".equals(m)) CoverTaskState.setHomeResumed(false);
         for (Listener l : sListeners) {
             try {
                 switch (m) {
