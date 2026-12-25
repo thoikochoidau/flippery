@@ -1075,8 +1075,8 @@ public final class SwapD0D1Hook implements IXposedHookLoadPackage {
     }
 
     // =========================================================================
-    // 2. Separate Dedicated Swap-Back Button inside Stock Control Center
-    //    (One UI 8.5 SecQSPanelComposeRoot — appears ONLY inside stock CC!)
+    // 2. Track Stock Control Center root (One UI 8.5 SecQSPanelComposeRoot)
+    //    for portrait config nudging (floating white "⇄ D1" pill removed).
     // =========================================================================
     private static void hookStockComposeControlCenter(ClassLoader cl) {
         try {
@@ -1097,7 +1097,7 @@ public final class SwapD0D1Hook implements IXposedHookLoadPackage {
                         root.post(new Runnable() {
                             @Override
                             public void run() {
-                                ensureStockControlCenterSeparateButton(root);
+                                removeStockControlCenterFloatingButton(root);
                             }
                         });
                     } catch (Throwable t) {
@@ -1109,101 +1109,18 @@ public final class SwapD0D1Hook implements IXposedHookLoadPackage {
             try { XposedBridge.hookAllMethods(composeRootCls, "onAttachedToWindow", hook); } catch (Throwable ignored) {}
             try { XposedBridge.hookAllMethods(composeRootCls, "setVisibility", hook); } catch (Throwable ignored) {}
             try { XposedBridge.hookAllMethods(composeRootCls, "onConfigurationChanged", hook); } catch (Throwable ignored) {}
-            XposedBridge.log(TAG + "Hooked SecQSPanelComposeRoot (separate swap-back button in stock CC)");
+            XposedBridge.log(TAG + "Hooked SecQSPanelComposeRoot (portrait config tracker; floating D1 pill disabled)");
         } catch (Throwable t) {
             XposedBridge.log(TAG + "Failed hooking SecQSPanelComposeRoot: " + t);
         }
     }
 
-    private static void ensureStockControlCenterSeparateButton(FrameLayout composeRoot) {
+    private static void removeStockControlCenterFloatingButton(FrameLayout composeRoot) {
         if (composeRoot == null) return;
-        Context ctx = composeRoot.getContext();
-        if (ctx == null) return;
-
         View existing = composeRoot.findViewWithTag(TAG_STOCK_CC_BTN);
         if (existing != null) {
-            existing.setVisibility(View.VISIBLE);
-            existing.bringToFront();
-            return;
+            composeRoot.removeView(existing);
         }
-
-        // Crisp separate OLED pill button ("⇄ D1") placed cleanly at top-left of stock Control Center
-        // (opposite Samsung's Power / Edit / Settings buttons on the top-right — never overlaps anything!)
-        final LinearLayout pill = new LinearLayout(ctx);
-        pill.setTag(TAG_STOCK_CC_BTN);
-        pill.setOrientation(LinearLayout.HORIZONTAL);
-        pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setClickable(true);
-        pill.setFocusable(true);
-        pill.setLongClickable(true);
-        pill.setContentDescription("Swap Back to Cover Screen (D1)");
-        pill.setPadding(dp(ctx, 12), dp(ctx, 7), dp(ctx, 14), dp(ctx, 7));
-
-        GradientDrawable bg = new GradientDrawable();
-        bg.setShape(GradientDrawable.RECTANGLE);
-        bg.setCornerRadius(dp(ctx, 20));
-        bg.setColor(0xE6FFFFFF); // Crisp high-contrast white pill inside dark Control Center
-        bg.setStroke(Math.max(1, dp(ctx, 1)), 0xFFFFFFFF);
-        pill.setBackground(bg);
-        try {
-            pill.setElevation(dp(ctx, 8));
-            pill.setTranslationZ(dp(ctx, 8));
-        } catch (Throwable ignored) {
-        }
-
-        ImageView icon = new ImageView(ctx);
-        int iconPx = dp(ctx, 18);
-        icon.setScaleType(ImageView.ScaleType.FIT_XY);
-        icon.setImageDrawable(new SwapDisplayDrawable(0xFF000000, getDensity(ctx), iconPx));
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(iconPx, iconPx);
-        iconLp.setMarginEnd(dp(ctx, 6));
-        pill.addView(icon, iconLp);
-
-        TextView label = new TextView(ctx);
-        label.setText("D1");
-        label.setTextColor(0xFF000000);
-        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        label.setTypeface(Typeface.DEFAULT_BOLD);
-        label.setIncludeFontPadding(false);
-        pill.addView(label);
-
-        pill.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                hapticTick(v);
-                collapseStockShade();
-                final Context c = v.getContext();
-                Handler h = getMainHandler();
-                if (h != null) {
-                    h.postDelayed(new Runnable() {
-                        @Override
-                        public void run() {
-                            userToggleSwap(c);
-                        }
-                    }, 80L);
-                } else {
-                    userToggleSwap(c);
-                }
-            }
-        });
-        pill.setOnLongClickListener(new View.OnLongClickListener() {
-            @Override
-            public boolean onLongClick(View v) {
-                hapticLong(v);
-                toggleAspectMode(v.getContext());
-                return true;
-            }
-        });
-
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP | Gravity.END);
-        lp.topMargin = dp(ctx, 26);
-        lp.setMarginEnd(dp(ctx, 176));
-        composeRoot.addView(pill, lp);
-        pill.bringToFront();
-        XposedBridge.log(TAG + "Implanted separate '⇄ D1' button inside stock Control Center (SecQSPanelComposeRoot)");
     }
 
     private static void collapseStockShade() {
@@ -1778,11 +1695,11 @@ public final class SwapD0D1Hook implements IXposedHookLoadPackage {
                 boolean persisted = getSecureInt(ctx, SETTING_PERSISTED_MODE, 0) != 0;
                 sPersistedD0Mode = persisted;
 
-                // Keep reversed stock Control Center / Noti & separate button intact
+                // Keep reversed stock Control Center / Noti intact (floating pill removed)
                 ensureReversedStockQuickPanel(ctx);
                 FrameLayout cr = sStockComposeRootRef.get();
                 if (cr != null) {
-                    ensureStockControlCenterSeparateButton(cr);
+                    removeStockControlCenterFloatingButton(cr);
                 }
 
                 if (!persisted) {
@@ -2095,7 +2012,7 @@ public final class SwapD0D1Hook implements IXposedHookLoadPackage {
                     sLauncherTopOnD0 = LAUNCHER_PKG.equals(top0);
                     FrameLayout cr = sStockComposeRootRef.get();
                     if (cr != null) {
-                        ensureStockControlCenterSeparateButton(cr);
+                        removeStockControlCenterFloatingButton(cr);
                         nudgeStockComposeRootPortraitConfig();
                     }
                 }
@@ -3452,7 +3369,7 @@ public final class SwapD0D1Hook implements IXposedHookLoadPackage {
                 ImageView cb = sCoverBtnRef.get();
                 if (cb != null) styleRoundButton(cb, cb.getContext(), active);
                 FrameLayout cr = sStockComposeRootRef.get();
-                if (cr != null) ensureStockControlCenterSeparateButton(cr);
+                if (cr != null) removeStockControlCenterFloatingButton(cr);
             }
         });
     }
