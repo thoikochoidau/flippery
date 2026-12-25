@@ -1,5 +1,6 @@
 # Build outputs
 out/
+build/
 *.apk
 *.dex
 *.ap_

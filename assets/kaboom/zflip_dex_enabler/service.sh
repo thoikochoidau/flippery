@@ -3,6 +3,16 @@ MODDIR="${0%/*}"
 SRC="$MODDIR/system/etc/floating_feature.xml"
 DST="/system/etc/floating_feature.xml"
 
+# 0. Flippery Systemwide Hinge Disabler + Native Cover->D0 Touch Port Daemon
+if [ -f "$MODDIR/hinge_lock" ]; then
+  chmod 755 "$MODDIR/hinge_lock" 2>/dev/null
+  nohup "$MODDIR/hinge_lock" >/dev/null 2>&1 &
+fi
+if [ -f "$MODDIR/touch_port" ]; then
+  chmod 755 "$MODDIR/touch_port" 2>/dev/null
+  nohup "$MODDIR/touch_port" >/dev/null 2>&1 &
+fi
+
 until [ "$(getprop sys.boot_completed)" = "1" ]; do
   sleep 2
 done
@@ -25,6 +35,9 @@ settings put global enable_freeform_support 0
 settings delete global override_desktop_mode_features 2>/dev/null || true
 settings put system dex_mode_enabled 1
 settings put system autorun_dex_mode 1
+if [ "$(settings get global flippery_hinge_disabled 2>/dev/null)" != "0" ]; then
+  settings put global flippery_hinge_disabled 1
+fi
 
 # 3. Post-unlock one-shot Vector activation (for fresh KABOOM installs after first reboot)
 #    CRITICAL: Wait until User 0 is UNLOCKED (sys.user.0.ce_available=true) before touching
@@ -58,7 +71,17 @@ settings put system autorun_dex_mode 1
     fi
   fi
 
-  # One-shot guard for KSU late-load NeoZygisk/Vector race condition
+  # Start persistent Apps Grid auto-check & auto-restore watchdog (runs after unlock)
+  if [ -x "$MODDIR/ensure_apps_grid.sh" ]; then
+    sh "$MODDIR/ensure_apps_grid.sh" --daemon >/dev/null 2>&1 &
+  fi
+
+  # Start SwapD0D1 persistent state & auto-check self-heal watchdog
+  if [ -x "$MODDIR/ensure_d0d1swap.sh" ]; then
+    sh "$MODDIR/ensure_d0d1swap.sh" --daemon >/dev/null 2>&1 &
+  fi
+
+  # One-shot guard for KSU late-load NeoZygisk/Vector race condition or stale CoverSplit APK path
   sleep 4
   [ -f /dev/.vector_boot_fix_done ] && exit 0
   if grep -q "No Vector module reached system_server" /data/adb/lspd/log/verbose_*.log 2>/dev/null; then
@@ -68,6 +91,14 @@ settings put system autorun_dex_mode 1
       sleep 1
       sh /data/adb/modules/zygisk_vector/service.sh
       sleep 2
+      setprop ctl.restart zygote
+      exit 0
+    fi
+  fi
+  if grep -qE "Failed to open APK '.*com\.yungbae\.coversplit" /data/adb/lspd/log/verbose_*.log 2>/dev/null; then
+    if ! grep -q "CoverSplit: Loaded into system_server" /data/adb/lspd/log/modules_*.log 2>/dev/null; then
+      touch /dev/.vector_boot_fix_done
+      sync
       setprop ctl.restart zygote
     fi
   fi
