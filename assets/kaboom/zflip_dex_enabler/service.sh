@@ -3,7 +3,16 @@ MODDIR="${0%/*}"
 SRC="$MODDIR/system/etc/floating_feature.xml"
 DST="/system/etc/floating_feature.xml"
 
-# 0. Flippery Systemwide Hinge Disabler + Native Cover->D0 Touch Port + Volume Flip Daemon
+# Wait for boot completion BEFORE launching input-grabbing daemons so Android's InputReader
+# and DeviceStateManagerService always receive the initial hardware SW_LID=1 (CLOSED) state!
+until [ "$(getprop sys.boot_completed)" = "1" ]; do
+  sleep 2
+done
+
+# Clear stale swap-active flag from any unclean reboot so touch_port never grabs Cover touch at BFU
+settings put secure d0d1swap_active 0 2>/dev/null || true
+
+# 0. Flippery Anti-Blackout Hinge Disabler + Native Cover->D0 Touch Port + Volume Flip Daemon
 if [ -f "$MODDIR/hinge_lock" ]; then
   chmod 755 "$MODDIR/hinge_lock" 2>/dev/null
   nohup "$MODDIR/hinge_lock" >/dev/null 2>&1 &
@@ -16,10 +25,6 @@ if [ -f "$MODDIR/vol_flip" ]; then
   chmod 755 "$MODDIR/vol_flip" 2>/dev/null
   nohup "$MODDIR/vol_flip" >/dev/null 2>&1 &
 fi
-
-until [ "$(getprop sys.boot_completed)" = "1" ]; do
-  sleep 2
-done
 
 # 1. Ensure valid floating_feature.xml overlay is mounted once (needed for KSU late-load)
 if [ -s "$SRC" ] \
@@ -97,7 +102,8 @@ fi
       killall vectord 2>/dev/null || true
       sleep 1
       sh /data/adb/modules/zygisk_vector/service.sh
-      sleep 2
+      kill -USR2 "$(cat /dev/.d0d1swap_hinge_lock.pid 2>/dev/null)" 2>/dev/null || true
+      sleep 1
       setprop ctl.restart zygote
       exit 0
     fi
@@ -105,7 +111,9 @@ fi
   if grep -qE "Failed to open APK '.*com\.yungbae\.coversplit" /data/adb/lspd/log/verbose_*.log 2>/dev/null; then
     if ! grep -q "CoverSplit: Loaded into system_server" /data/adb/lspd/log/modules_*.log 2>/dev/null; then
       touch /dev/.vector_boot_fix_done
+      kill -USR2 "$(cat /dev/.d0d1swap_hinge_lock.pid 2>/dev/null)" 2>/dev/null || true
       sync
+      sleep 1
       setprop ctl.restart zygote
     fi
   fi

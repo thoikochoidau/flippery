@@ -567,7 +567,21 @@ static int find_latest_module_log(char *out, size_t out_sz) {
     return 0;
 }
 
+static int is_user0_unlocked(void) {
+    FILE *fp = popen("getprop sys.user.0.ce_available 2>/dev/null", "r");
+    if (!fp) return 0;
+    char buf[32];
+    int ok = 0;
+    if (fgets(buf, sizeof(buf), fp) != NULL && strncmp(buf, "true", 4) == 0) {
+        ok = 1;
+    }
+    pclose(fp);
+    return ok;
+}
+
 static int read_initial_swap_active(void) {
+    // NEVER grab Cover Screen touchscreen during BFU (Before First Unlock) lockscreen!
+    if (!is_user0_unlocked()) return 0;
     FILE *fp = popen("settings get secure d0d1swap_active 2>/dev/null", "r");
     if (!fp) return 0;
     char buf[32];

@@ -173,6 +173,9 @@ public final class SwapD0D1Hook implements IXposedHookLoadPackage {
     private static volatile boolean sFillCoverMode = true;
     private static volatile boolean sUsedBaseOverride = false;
     private static volatile boolean sUsedStateRequest = false;
+    private static volatile int sDualReassertGen = 0;
+    private static volatile int sDualCancelStreak = 0;
+    private static volatile long sLastDualCancelMs = 0L;
     private static volatile int sSavedD0Density = 320;
 
     // Clean touch injection clock & diagnostics (strictly monotonic, zero addBatch)
@@ -2103,6 +2106,7 @@ public final class SwapD0D1Hook implements IXposedHookLoadPackage {
 
     private static boolean activateDualState() {
         try {
+            final int gen = ++sDualReassertGen;
             Class<?> reqCls = Class.forName("android.hardware.devicestate.DeviceStateRequest");
             Class<?> reqCbCls = Class.forName("android.hardware.devicestate.DeviceStateRequest$Callback");
             Object req = XposedHelpers.callMethod(
@@ -2120,24 +2124,56 @@ public final class SwapD0D1Hook implements IXposedHookLoadPackage {
                                 XposedBridge.log(TAG + "DUAL state (4) activated (hinge mechanic disabled while swapped)");
                             } else if ("onRequestCanceled".equals(m)) {
                                 XposedBridge.log(TAG + "DUAL state (4) request canceled");
+                                if (gen != sDualReassertGen) {
+                                    return null;
+                                }
                                 if (isSwapLockSuppressed()) {
                                     wakeDisplay1();
                                 } else if (sD0Active && sPersistedD0Mode) {
-                                    // Safety net: if a stray hinge/angle sensor event canceled DUAL
-                                    // while still swapped, immediately re-assert DUAL state!
                                     sUsedBaseOverride = false;
                                     sUsedStateRequest = false;
+                                    if (!isDeviceInteractiveAndUnlocked()) {
+                                        return null;
+                                    }
+                                    long now = SystemClock.uptimeMillis();
+                                    if (now - sLastDualCancelMs < 3000L) {
+                                        sDualCancelStreak++;
+                                    } else {
+                                        sDualCancelStreak = 1;
+                                    }
+                                    sLastDualCancelMs = now;
+                                    if (sDualCancelStreak > 3) {
+                                        XposedBridge.log(TAG + "DUAL state canceled " + sDualCancelStreak
+                                                + "x in <3s -> safely returning to Cover D1 (anti-storm guard)");
+                                        sDualCancelStreak = 0;
+                                        Handler mh = getMainHandler();
+                                        if (mh != null) {
+                                            mh.post(new Runnable() {
+                                                @Override
+                                                public void run() {
+                                                    if (sD0Active) {
+                                                        exitD0ModeOnMain("DUAL state repeatedly canceled",
+                                                                false, false, false, true);
+                                                    }
+                                                }
+                                            });
+                                        }
+                                        return null;
+                                    }
+                                    final long delayMs = 150L * sDualCancelStreak;
                                     Handler mh = getMainHandler();
                                     if (mh != null) {
                                         mh.postDelayed(new Runnable() {
                                             @Override
                                             public void run() {
-                                                if (sD0Active && sPersistedD0Mode && !sUsedBaseOverride && !sUsedStateRequest) {
+                                                if (gen == sDualReassertGen && sD0Active && sPersistedD0Mode
+                                                        && !sUsedBaseOverride && !sUsedStateRequest
+                                                        && isDeviceInteractiveAndUnlocked()) {
                                                     activateDualState();
                                                     wakeDisplay0();
                                                 }
                                             }
-                                        }, 80L);
+                                        }, delayMs);
                                     }
                                 }
                             } else if ("equals".equals(m)) {
@@ -2318,6 +2354,8 @@ public final class SwapD0D1Hook implements IXposedHookLoadPackage {
             sSuppressSwapLockUntilMs = SystemClock.uptimeMillis() + 2200L;
         }
         sD0Active = false;
+        sDualReassertGen++;
+        sDualCancelStreak = 0;
         setSecureInt(sAppCtx, SETTING_SWAP_ACTIVE, 0);
         emitTouchPortState(false);
         restoreCoverPrimaryDisplayRouting(sAppCtx);

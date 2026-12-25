@@ -100,13 +100,19 @@ ensure_hinge_lock_daemon() {
   if [ -n "$HPID" ] && kill -0 "$HPID" 2>/dev/null; then
     HINGE_OFF=$(settings get global flippery_hinge_disabled 2>/dev/null)
     CUR_L=$(cat /dev/.flippery_hinge_disabled 2>/dev/null || cat /dev/.d0d1swap_hinge_locked 2>/dev/null || echo 0)
+    CUR_STATE=$(cmd device_state print-state 2>/dev/null || echo "")
     if [ "$HINGE_OFF" = "0" ]; then
       [ "$CUR_L" = "1" ] && kill -USR2 "$HPID" 2>/dev/null || true
     else
       if [ -z "$HINGE_OFF" ] || [ "$HINGE_OFF" = "null" ]; then
         settings put global flippery_hinge_disabled 1 >/dev/null 2>&1 || true
       fi
-      [ "$CUR_L" != "1" ] && kill -USR1 "$HPID" 2>/dev/null || true
+      # Anti-blackout guard: NEVER ask hinge_lock to grab while DeviceState is 2/3 (HALF_OPENED/OPENED)
+      if [ "$CUR_STATE" = "0" ] || [ "$CUR_STATE" = "4" ]; then
+        [ "$CUR_L" != "1" ] && kill -USR1 "$HPID" 2>/dev/null || true
+      elif [ "$CUR_STATE" = "2" ] || [ "$CUR_STATE" = "3" ]; then
+        log_msg "[GUARD] DeviceState=$CUR_STATE while hinge disabled; keeping ungrabbed for Cover recovery"
+      fi
     fi
   fi
 }
@@ -126,7 +132,7 @@ ensure_touch_port_daemon() {
     ACT=$(settings get secure "$KEY_ACTIVE" 2>/dev/null)
     TLK=$(settings get global coversplit_touch_locked 2>/dev/null)
     CUR_T=$(cat /dev/.d0d1swap_touch_port_active 2>/dev/null || echo 0)
-    if [ "$ACT" = "1" ] && [ "$TLK" != "1" ]; then
+    if [ "$ACT" = "1" ] && [ "$TLK" != "1" ] && is_awake_and_unlocked; then
       [ "$CUR_T" != "1" ] && kill -USR1 "$TPID" 2>/dev/null || true
     else
       [ "$CUR_T" = "1" ] && kill -USR2 "$TPID" 2>/dev/null || true
