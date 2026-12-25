@@ -88,6 +88,8 @@ public final class GlobalForceRotateController {
     // physical Cover Screen 1:1 when folded) drives BOTH Display 0 and Display 1 identically to Cover Screen!
     private static volatile boolean sDualMirrorActive = false;
     private static volatile int sLastSyncedD1Rot = -1;
+    private static volatile int sLastVolRotEmitted = -1;
+    private static DisplayManager.DisplayListener sVolRotDisplayListener;
     private static volatile int sCoverTargetRot = 0; // 0, 1, 2, 3 matching Cover Screen orientation
     private static volatile int sPendingRot = -1;
     private static volatile long sPendingRotSinceMs = 0L;
@@ -351,8 +353,10 @@ public final class GlobalForceRotateController {
             public void run() {
                 attachOverlaysOnMain();
                 registerObserverOnMain();
+                registerVolRotDisplayListenerOnMain();
                 // Immediately heal any stale user_rotation=2 and sync BOTH D0 and D1
                 applyGlobalRotateOnMain(sGlobalRotateEnabled, sGlobalRotateEnabled ? -1 : sLockedUserRot, "startup");
+                emitVolRot(getDisplayRotation(DISPLAY_COVER, sLockedUserRot));
             }
         });
     }
@@ -651,6 +655,7 @@ public final class GlobalForceRotateController {
         updateOverlayOrientation(sWm0, sOverlay0, sLp0, sAttached0, d0Orient);
         updateOverlayOrientation(sWm1, sOverlay1, sLp1, sAttached1, ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
         syncD1FixedRotationOnMain(targetRot, force);
+        emitVolRot(targetRot);
         Runnable cb = sOnRotationAppliedCallback;
         if (cb != null) {
             try { cb.run(); } catch (Throwable ignored) {}
@@ -1081,6 +1086,7 @@ public final class GlobalForceRotateController {
         freezeDisplay(DISPLAY_COVER, targetRot);
         freezeDisplay(DISPLAY_INNER, targetRot);
         writeSystemUserRotation(sAppCtx, targetRot);
+        emitVolRot(targetRot);
     }
 
     /**
@@ -1099,6 +1105,7 @@ public final class GlobalForceRotateController {
         setFixedToUserRotation(DISPLAY_COVER, 2);
         freezeDisplay(DISPLAY_COVER, 0);
         writeSystemUserRotation(sAppCtx, 0);
+        emitVolRot(0);
 
         if (!sGlobalRotateEnabled) {
             int d0Orient = mapRotationToDisplay0ScreenOrientation(0);
@@ -1135,6 +1142,37 @@ public final class GlobalForceRotateController {
         } catch (Throwable ignored) {
         }
         return false;
+    }
+
+    private static void emitVolRot(int rot) {
+        int r = rot & 3;
+        if (r == sLastVolRotEmitted) return;
+        sLastVolRotEmitted = r;
+        XposedBridge.log("SwapD0D1: VOL_ROT=" + r);
+    }
+
+    private static void registerVolRotDisplayListenerOnMain() {
+        if (sVolRotDisplayListener != null || sAppCtx == null) return;
+        try {
+            final DisplayManager dm = (DisplayManager) sAppCtx.getSystemService(Context.DISPLAY_SERVICE);
+            if (dm == null) return;
+            sVolRotDisplayListener = new DisplayManager.DisplayListener() {
+                @Override public void onDisplayAdded(int displayId) {}
+                @Override public void onDisplayRemoved(int displayId) {}
+
+                @Override
+                public void onDisplayChanged(int displayId) {
+                    if (displayId != DISPLAY_COVER) return;
+                    if (sDualMirrorActive) {
+                        emitVolRot(sCoverTargetRot);
+                    } else {
+                        emitVolRot(getDisplayRotation(DISPLAY_COVER, 0));
+                    }
+                }
+            };
+            dm.registerDisplayListener(sVolRotDisplayListener, getMainHandler());
+        } catch (Throwable ignored) {
+        }
     }
 
     private static void writeSystemUserRotation(Context ctx, int rot) {

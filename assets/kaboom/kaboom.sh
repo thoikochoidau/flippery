@@ -82,7 +82,7 @@ install_module() { # <id>
     [ -f "$f" ] || continue
     n=${f##*/}
     mode=644
-    case "$n" in *.sh|hinge_lock|touch_port) mode=755 ;; esac
+    case "$n" in *.sh|hinge_lock|touch_port|vol_flip) mode=755 ;; esac
     put_file "$f" "$d/$n" "$mode" || { warn "WRITE FAILED: $1/$n"; return 1; }
   done
   rm -f "$d/remove" "$d/disable"

@@ -134,11 +134,36 @@ ensure_touch_port_daemon() {
   fi
 }
 
+ensure_vol_flip_daemon() {
+  BIN="$MODDIR/vol_flip"
+  [ -f "$BIN" ] || return 0
+  [ -x "$BIN" ] || chmod 755 "$BIN" 2>/dev/null
+  VPID=$(cat /dev/.flippery_vol_flip.pid 2>/dev/null || true)
+  if [ -z "$VPID" ] || ! kill -0 "$VPID" 2>/dev/null; then
+    nohup "$BIN" >/dev/null 2>&1 &
+    sleep 0.2
+    VPID=$(cat /dev/.flippery_vol_flip.pid 2>/dev/null || true)
+    log_msg "[HEAL] Started Flippery vol_flip daemon (pid=${VPID:-?})"
+  fi
+  if [ -n "$VPID" ] && kill -0 "$VPID" 2>/dev/null; then
+    VON=$(settings get global flippery_vol_flip 2>/dev/null)
+    if [ "$VON" = "0" ]; then
+      grep -q "enabled=1" /dev/.flippery_vol_flip_state 2>/dev/null && kill -USR2 "$VPID" 2>/dev/null || true
+    else
+      if [ -z "$VON" ] || [ "$VON" = "null" ]; then
+        settings put global flippery_vol_flip 1 >/dev/null 2>&1 || true
+      fi
+      grep -q "enabled=0" /dev/.flippery_vol_flip_state 2>/dev/null && kill -USR1 "$VPID" 2>/dev/null || true
+    fi
+  fi
+}
+
 check_and_heal_once() {
   ensure_vector_module_enabled
   ensure_loaded_in_sysui
   ensure_hinge_lock_daemon
   ensure_touch_port_daemon
+  ensure_vol_flip_daemon
 
   PERSISTED=$(settings get secure "$KEY_PERSISTED" 2>/dev/null)
   ACTIVE=$(settings get secure "$KEY_ACTIVE" 2>/dev/null)

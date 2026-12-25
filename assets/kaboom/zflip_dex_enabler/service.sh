@@ -3,7 +3,7 @@ MODDIR="${0%/*}"
 SRC="$MODDIR/system/etc/floating_feature.xml"
 DST="/system/etc/floating_feature.xml"
 
-# 0. Flippery Systemwide Hinge Disabler + Native Cover->D0 Touch Port Daemon
+# 0. Flippery Systemwide Hinge Disabler + Native Cover->D0 Touch Port + Volume Flip Daemon
 if [ -f "$MODDIR/hinge_lock" ]; then
   chmod 755 "$MODDIR/hinge_lock" 2>/dev/null
   nohup "$MODDIR/hinge_lock" >/dev/null 2>&1 &
@@ -11,6 +11,10 @@ fi
 if [ -f "$MODDIR/touch_port" ]; then
   chmod 755 "$MODDIR/touch_port" 2>/dev/null
   nohup "$MODDIR/touch_port" >/dev/null 2>&1 &
+fi
+if [ -f "$MODDIR/vol_flip" ]; then
+  chmod 755 "$MODDIR/vol_flip" 2>/dev/null
+  nohup "$MODDIR/vol_flip" >/dev/null 2>&1 &
 fi
 
 until [ "$(getprop sys.boot_completed)" = "1" ]; do
@@ -37,6 +41,9 @@ settings put system dex_mode_enabled 1
 settings put system autorun_dex_mode 1
 if [ "$(settings get global flippery_hinge_disabled 2>/dev/null)" != "0" ]; then
   settings put global flippery_hinge_disabled 1
+fi
+if [ "$(settings get global flippery_vol_flip 2>/dev/null)" != "0" ]; then
+  settings put global flippery_vol_flip 1
 fi
 
 # 3. Post-unlock one-shot Vector activation (for fresh KABOOM installs after first reboot)
